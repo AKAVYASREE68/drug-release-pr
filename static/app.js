@@ -119,6 +119,25 @@
 
   const $ = (id) => document.getElementById(id);
 
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function sanitizeCsvCell(val) {
+    const str = String(val ?? "");
+    return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  }
+
+  function csrfHeaders(extra = {}) {
+    const token = document.querySelector("meta[name='csrf-token']")?.getAttribute("content") || "";
+    return Object.assign({ "X-CSRF-Token": token }, extra);
+  }
+
   function actionBadgeClass(action) {
     if (action.includes("BLOCK")) return "pill pill-danger";
     if (action.includes("RATE")) return "pill pill-warn";
@@ -145,11 +164,11 @@
     for (const [name, m] of rows) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td><strong>${name}</strong></td>
-        <td>${m.accuracy}%</td>
-        <td>${m.precision}%</td>
-        <td>${m.recall}%</td>
-        <td>${m.f1}%</td>
+        <td><strong>${escapeHtml(name)}</strong></td>
+        <td>${escapeHtml(m.accuracy)}%</td>
+        <td>${escapeHtml(m.precision)}%</td>
+        <td>${escapeHtml(m.recall)}%</td>
+        <td>${escapeHtml(m.f1)}%</td>
       `;
       tbody.appendChild(tr);
     }
@@ -276,9 +295,9 @@
       const row = document.createElement("div");
       row.className = "dist-row";
       row.innerHTML = `
-        <span>${label}</span>
+        <span>${escapeHtml(label)}</span>
         <div class="dist-track"><div class="dist-fill" style="width:${pct}%;background:${colorMap[label] || "#38bdf8"}"></div></div>
-        <span>${count}</span>
+        <span>${escapeHtml(count)}</span>
       `;
       box.appendChild(row);
     }
@@ -299,19 +318,19 @@
     for (const [modelName, info] of Object.entries(votes)) {
       const li = document.createElement("li");
       if (modelName === "Autoencoder") {
-        li.innerHTML = `<strong>Autoencoder:</strong> ${info.label} (MSE ${info.mse} / thr ${info.threshold})`;
+        li.innerHTML = `<strong>Autoencoder:</strong> ${escapeHtml(info.label)} (MSE ${escapeHtml(info.mse)} / thr ${escapeHtml(info.threshold)})`;
       } else {
-        li.innerHTML = `<strong>${modelName}:</strong> ${info.label} (${info.confidence}%)`;
+        li.innerHTML = `<strong>${escapeHtml(modelName)}:</strong> ${escapeHtml(info.label)} (${escapeHtml(info.confidence)}%)`;
       }
       votesList.appendChild(li);
     }
 
     const tlsList = $("tls-findings-list");
     tlsList.innerHTML = `
-      <li><strong>Protocol:</strong> ${ev.tls_analysis.protocol} (${ev.tls_analysis.cipher_bits}-bit)</li>
-      <li><strong>SNI:</strong> ${ev.tls_analysis.sni} (Entropy: ${ev.tls_analysis.sni_entropy})</li>
-      <li><strong>TLS Risk Score:</strong> ${ev.tls_analysis.tls_risk_score}/100</li>
-      ${ev.tls_analysis.findings.map((f) => `<li>• ${f}</li>`).join("")}
+      <li><strong>Protocol:</strong> ${escapeHtml(ev.tls_analysis.protocol)} (${escapeHtml(ev.tls_analysis.cipher_bits)}-bit)</li>
+      <li><strong>SNI:</strong> ${escapeHtml(ev.tls_analysis.sni)} (Entropy: ${escapeHtml(ev.tls_analysis.sni_entropy)})</li>
+      <li><strong>TLS Risk Score:</strong> ${escapeHtml(ev.tls_analysis.tls_risk_score)}/100</li>
+      ${ev.tls_analysis.findings.map((f) => `<li>&bull; ${escapeHtml(f)}</li>`).join("")}
     `;
 
     const sigBox = $("signature-hits");
@@ -321,7 +340,7 @@
       sigBox.innerHTML = ev.signatures
         .map(
           (s) =>
-            `<div class="sig-item"><strong>[${s.rule_id}] ${s.name}</strong> (${s.severity}) — ${s.detail}</div>`
+            `<div class="sig-item"><strong>[${escapeHtml(s.rule_id)}] ${escapeHtml(s.name)}</strong> (${escapeHtml(s.severity)}) &mdash; ${escapeHtml(s.detail)}</div>`
         )
         .join("");
     }
@@ -333,13 +352,13 @@
     for (const ev of snapshot.recent_events || []) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td>${ev.timestamp}</td>
-        <td><code>${ev.src_ip}</code></td>
-        <td>${ev.dst_port}</td>
-        <td>${ev.protocol}</td>
-        <td><strong>${ev.final_label}</strong></td>
-        <td>${ev.threat_score}%</td>
-        <td><span class="${actionBadgeClass(ev.ips_action)}">${ev.ips_action}</span></td>
+        <td>${escapeHtml(ev.timestamp)}</td>
+        <td><code>${escapeHtml(ev.src_ip)}</code></td>
+        <td>${escapeHtml(ev.dst_port)}</td>
+        <td>${escapeHtml(ev.protocol)}</td>
+        <td><strong>${escapeHtml(ev.final_label)}</strong></td>
+        <td>${escapeHtml(ev.threat_score)}%</td>
+        <td><span class="${actionBadgeClass(ev.ips_action)}">${escapeHtml(ev.ips_action)}</span></td>
       `;
       tr.addEventListener("click", () => renderVerdict(ev));
       tbody.appendChild(tr);
@@ -360,8 +379,8 @@
       card.className = "block-card";
       card.innerHTML = `
         <div>
-          <strong>${item.ip}</strong> <span class="muted">(${item.blocked_at} • hits: ${item.hits})</span>
-          <div class="muted">${item.reason}</div>
+          <strong>${escapeHtml(item.ip)}</strong> <span class="muted">(${escapeHtml(item.blocked_at)} &bull; hits: ${escapeHtml(item.hits)})</span>
+          <div class="muted">${escapeHtml(item.reason)}</div>
         </div>
         <button class="btn btn-secondary" type="button">Unblock</button>
       `;
@@ -373,7 +392,7 @@
         }
         const res = await fetch("/api/ips/unblock", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: csrfHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ ip: item.ip }),
         });
         const data = await res.json();
@@ -405,7 +424,18 @@
   });
 
   // Flow analysis form
-  $("flow-form").addEventListener("submit", async (e) => {
+  const flowForm = $("flow-form");
+  if (flowForm && flowForm.elements["sni"]) {
+    flowForm.elements["sni"].addEventListener("input", () => {
+      if (flowForm.elements["sni_entropy"]) flowForm.elements["sni_entropy"].value = "0";
+    });
+  }
+  if (flowForm && flowForm.elements["ja3_risk_score"]) {
+    flowForm.elements["ja3_risk_score"].addEventListener("input", () => {
+      if (flowForm.elements["ja3_hash"]) flowForm.elements["ja3_hash"].value = "";
+    });
+  }
+  flowForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
     const payload = Object.fromEntries(formData.entries());
@@ -417,7 +447,7 @@
     }
     const res = await fetch("/api/analyze", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: csrfHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
     const data = await res.json();
@@ -443,7 +473,7 @@
     }
     const res = await fetch("/api/simulate", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: csrfHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ count }),
     });
     const data = await res.json();
@@ -477,7 +507,7 @@
     btn.disabled = true;
     btn.textContent = "Training...";
     try {
-      const res = await fetch("/api/retrain", { method: "POST" });
+      const res = await fetch("/api/retrain", { method: "POST", headers: csrfHeaders() });
       const data = await res.json();
       if (data.metrics) {
         metrics = data.metrics;
@@ -505,7 +535,7 @@
     }
     const res = await fetch("/api/ips/block", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: csrfHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ ip }),
     });
     const data = await res.json();
@@ -555,20 +585,20 @@
     } else {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload-csv", { method: "POST", body: fd });
+      const res = await fetch("/api/upload-csv", { method: "POST", headers: csrfHeaders(), body: fd });
       data = await res.json();
     }
     if (data.error) {
-      $("csv-summary").innerHTML = `<span class="pill pill-danger">${data.error}</span>`;
+      $("csv-summary").innerHTML = `<span class="pill pill-danger">${escapeHtml(data.error)}</span>`;
       return;
     }
     lastCsvRows = data.rows || [];
     $("btn-export-csv").disabled = lastCsvRows.length === 0;
     $("csv-summary").innerHTML = `
-      <span class="pill pill-ok">Rows: ${data.total_rows}</span>
-      <span class="pill pill-danger">Threats: ${data.threats_found}</span>
+      <span class="pill pill-ok">Rows: ${escapeHtml(data.total_rows)}</span>
+      <span class="pill pill-danger">Threats: ${escapeHtml(data.threats_found)}</span>
       ${Object.entries(data.class_distribution || {})
-        .map(([k, v]) => `<span class="chip">${k}: ${v}</span>`)
+        .map(([k, v]) => `<span class="chip">${escapeHtml(k)}: ${escapeHtml(v)}</span>`)
         .join("")}
     `;
     const tbody = $("csv-table-body");
@@ -576,16 +606,16 @@
     for (const r of lastCsvRows.slice(0, 200)) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td>${r.row}</td>
-        <td><code>${r.src_ip}</code></td>
-        <td>${r.dst_port}</td>
-        <td>${r.protocol}</td>
-        <td><strong>${r.predicted_label}</strong></td>
-        <td>${r.confidence_pct}%</td>
+        <td>${escapeHtml(r.row)}</td>
+        <td><code>${escapeHtml(r.src_ip)}</code></td>
+        <td>${escapeHtml(r.dst_port)}</td>
+        <td>${escapeHtml(r.protocol)}</td>
+        <td><strong>${escapeHtml(r.predicted_label)}</strong></td>
+        <td>${escapeHtml(r.confidence_pct)}%</td>
         <td>${r.ae_anomaly ? "YES" : "No"}</td>
-        <td>${r.signatures_matched}</td>
-        <td>${r.tls_risk_score}</td>
-        <td><span class="${actionBadgeClass(r.ips_action)}">${r.ips_action}</span></td>
+        <td>${escapeHtml(r.signatures_matched)}</td>
+        <td>${escapeHtml(r.tls_risk_score)}</td>
+        <td><span class="${actionBadgeClass(r.ips_action)}">${escapeHtml(r.ips_action)}</span></td>
       `;
       tbody.appendChild(tr);
     }
@@ -597,7 +627,7 @@
     const headers = Object.keys(lastCsvRows[0]);
     const lines = [
       headers.join(","),
-      ...lastCsvRows.map((r) => headers.map((h) => JSON.stringify(r[h] ?? "")).join(",")),
+      ...lastCsvRows.map((r) => headers.map((h) => JSON.stringify(sanitizeCsvCell(r[h] ?? ""))).join(",")),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);

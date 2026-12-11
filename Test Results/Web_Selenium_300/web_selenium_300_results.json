@@ -1,0 +1,84 @@
+{
+  "summary": {
+    "target_url": "http://127.0.0.1:51783",
+    "browser": "Google Chrome Headless (Selenium 4.55.0)",
+    "os": "Windows 10",
+    "executed_at": "2026-12-11 21:02:08",
+    "total_tests": 300,
+    "passed": 300,
+    "failed": 0,
+    "pass_rate_pct": 100.0,
+    "total_duration_sec": 122.12,
+    "avg_duration_ms": 407.06,
+    "min_duration_ms": 5.17,
+    "max_duration_ms": 1535.83
+  },
+  "module_analysis": [
+    [
+      "UI & Visualization",
+      15,
+      15,
+      0,
+      "100.0%",
+      5.17,
+      36.64,
+      398.36,
+      0.55
+    ],
+    [
+      "Attack Presets E2E",
+      25,
+      25,
+      0,
+      "100.0%",
+      49.16,
+      387.34,
+      755.03,
+      9.68
+    ],
+    [
+      "Flow & TLS Matrix",
+      120,
+      120,
+      0,
+      "100.0%",
+      118.28,
+      566.66,
+      719.65,
+      68.0
+    ],
+    [
+      "Live Monitoring & Feed",
+      40,
+      40,
+      0,
+      "100.0%",
+      71.76,
+      315.6,
+      708.03,
+      12.62
+    ],
+    [
+      "IPS Blocklist Management",
+      40,
+      40,
+      0,
+      "100.0%",
+      188.43,
+      666.83,
+      1535.83,
+      26.67
+    ],
+    [
+      "Batch CSV & System E2E",
+      60,
+      60,
+      0,
+      "100.0%",
+      7.72,
+      76.47,
+      675.64,
+      4.59
+    ]
+  ]
+}

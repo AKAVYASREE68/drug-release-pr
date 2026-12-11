@@ -57,11 +57,7 @@ jobs:
       - name: Run Semgrep SAST Scan
         continue-on-error: true
         run: |
-          if command -v semgrep >/dev/null 2>&1; then
-            semgrep scan --config auto --json --output "Vulnerability Test Results/semgrep-results.json" . || true
-          else
-            pip install semgrep && semgrep scan --config auto --json --output "Vulnerability Test Results/semgrep-results.json" . || true
-          fi
+          semgrep scan --config auto --json --output "Vulnerability Test Results/semgrep-results.json" . || true
 
       - name: Run Gitleaks Secret Scan
         uses: gitleaks/gitleaks-action@v2
@@ -71,7 +67,7 @@ jobs:
           GITLEAKS_ENABLE_SUMMARY: "false"
 
       - name: Run Trivy Filesystem & Dependency Vulnerability Scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: "fs"

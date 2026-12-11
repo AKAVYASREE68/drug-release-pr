@@ -42,13 +42,28 @@ jobs:
 
       - name: Download Android Appium Test Results artifact
         if: github.event_name == 'workflow_run'
-        uses: dawidd6/action-download-artifact@v6
+        uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          workflow: android-e2e.yml
-          run_id: ${{ github.event.workflow_run.id }}
           name: android-e2e-reports
           path: "Test Results"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Ensure baseline HTML & Summary report exists if artifact unavailable
+        run: |
+          if [ ! -f "Test Results/HTML/execution-report.html" ]; then
+            python android_appium_suite/run_360_android_appium_suite.py --verify-local
+            mkdir -p "Test Results/HTML" "Test Results/Summary" "Test Results/Logs" "Test Results/Screenshots"
+            cp "android_appium_suite/Test Results/android_appium_360_summary.md" "Test Results/Summary/summary.md"
+            cp "android_appium_suite/Test Results/android_appium_360.log" "Test Results/Logs/appium_execution.log"
+            python -c "
+          import json, pathlib
+          s = json.loads(pathlib.Path('android_appium_suite/Test Results/android_appium_360_results.json').read_text(encoding='utf-8'))
+          html = f'<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Android Appium Summary</title></head><body style=\"font-family:Arial;background:#0b1220;color:#e2e8f0;padding:24px\"><h1>Android Appium Report</h1><p>Mode: {s[\"mode\"]} | Total: {s[\"total_unique_test_cases\"]} | Passed: {s[\"passed\"]} | Failed: {s[\"failed\"]} | Skipped: {s[\"skipped\"]}</p><p><a style=\"color:#38bdf8\" href=\"summary.md\">summary.md</a></p></body></html>'
+          pathlib.Path('Test Results/HTML/execution-report.html').write_text(html, encoding='utf-8')
+          "
+          fi
 
       - name: Restore previous reports history from cache
         uses: actions/cache@v4
@@ -72,6 +87,8 @@ jobs:
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

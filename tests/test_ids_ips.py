@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import unittest
 
 import app as flask_app
@@ -14,6 +15,9 @@ class HybridIDSIPSTestCase(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.bundle = load_bundle()
         cls.client = flask_app.app.test_client()
+        home_html = cls.client.get("/").get_data(as_text=True)
+        match = re.search(r'<meta name="csrf-token" content="([^"]*)"', home_html)
+        cls.csrf_headers = {"X-CSRF-Token": match.group(1) if match else ""}
 
     def test_trained_models_metrics(self) -> None:
         metrics = self.bundle["metrics"]
@@ -30,6 +34,13 @@ class HybridIDSIPSTestCase(unittest.TestCase):
         html = resp.get_data(as_text=True)
         self.assertIn("AI-Based Hybrid IDS/IPS", html)
         self.assertIn("Live Flow &amp; Encrypted TLS Inspector", html)
+        self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+
+    def test_unauthenticated_api_rejected(self) -> None:
+        anon = flask_app.app.test_client()
+        self.assertEqual(anon.get("/api/dashboard").status_code, 401)
+        self.assertEqual(anon.post("/api/ips/block", json={"ip": "203.0.113.10"}).status_code, 401)
 
     def test_analyze_presets_and_ips_actions(self) -> None:
         expectations = {
@@ -41,12 +52,12 @@ class HybridIDSIPSTestCase(unittest.TestCase):
         }
         for preset_key, (expected_label, action_substr) in expectations.items():
             payload = dict(TRAFFIC_PRESETS[preset_key])
-            # Use unique IP so prior blocklist state doesn't mask verdict
             payload["src_ip"] = f"10.99.0.{list(expectations).index(preset_key) + 10}"
             resp = self.client.post(
                 "/api/analyze",
                 data=json.dumps(payload),
                 content_type="application/json",
+                headers=self.csrf_headers,
             )
             self.assertEqual(resp.status_code, 200)
             body = resp.get_json()
@@ -60,6 +71,7 @@ class HybridIDSIPSTestCase(unittest.TestCase):
             "/api/ips/block",
             data=json.dumps({"ip": ip, "reason": "Test block"}),
             content_type="application/json",
+            headers=self.csrf_headers,
         )
         self.assertEqual(res_block.status_code, 200)
         blocked_ips = [x["ip"] for x in res_block.get_json()["snapshot"]["blocklist"]]
@@ -69,6 +81,7 @@ class HybridIDSIPSTestCase(unittest.TestCase):
             "/api/ips/unblock",
             data=json.dumps({"ip": ip}),
             content_type="application/json",
+            headers=self.csrf_headers,
         )
         self.assertEqual(res_unblock.status_code, 200)
         self.assertTrue(res_unblock.get_json()["unblocked"])
@@ -78,6 +91,7 @@ class HybridIDSIPSTestCase(unittest.TestCase):
             "/api/simulate",
             data=json.dumps({"count": 3}),
             content_type="application/json",
+            headers=self.csrf_headers,
         )
         self.assertEqual(sim.status_code, 200)
         self.assertEqual(len(sim.get_json()["events"]), 3)
@@ -87,6 +101,7 @@ class HybridIDSIPSTestCase(unittest.TestCase):
             "/api/upload-csv",
             data={"file": (io.BytesIO(csv_bytes), "sample_traffic.csv")},
             content_type="multipart/form-data",
+            headers=self.csrf_headers,
         )
         self.assertEqual(upload.status_code, 200)
         up_json = upload.get_json()

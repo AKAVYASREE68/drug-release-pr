@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import math
 import time
 from pathlib import Path
@@ -28,6 +30,7 @@ BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "models"
 DATA_DIR = BASE_DIR / "data"
 BUNDLE_PATH = MODEL_DIR / "ids_bundle.joblib"
+BUNDLE_HASH_PATH = MODEL_DIR / "ids_bundle.sha256"
 SAMPLE_CSV_PATH = DATA_DIR / "sample_traffic.csv"
 
 ATTACK_CLASSES = [
@@ -303,7 +306,9 @@ def train_and_save_models(force: bool = False) -> dict[str, Any]:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
     if BUNDLE_PATH.exists() and not force:
-        return joblib.load(BUNDLE_PATH)
+        if BUNDLE_HASH_PATH.exists() and _verify_bundle_hash():
+            return joblib.load(BUNDLE_PATH)
+        raise ValueError("Model bundle integrity check failed; retrain required.")
 
     df = generate_synthetic_dataset(n_total=4500, seed=42)
     X = df[FEATURE_COLUMNS].astype(float)
@@ -451,13 +456,32 @@ def train_and_save_models(force: bool = False) -> dict[str, Any]:
         "metrics": metrics,
     }
     joblib.dump(bundle, BUNDLE_PATH)
+    _write_bundle_hash()
     return bundle
 
 
+def _compute_bundle_sha256() -> str:
+    return hashlib.sha256(BUNDLE_PATH.read_bytes()).hexdigest()
+
+
+def _write_bundle_hash() -> None:
+    BUNDLE_HASH_PATH.write_text(_compute_bundle_sha256(), encoding="utf-8")
+
+
+def _verify_bundle_hash() -> bool:
+    if not BUNDLE_PATH.exists() or not BUNDLE_HASH_PATH.exists():
+        return False
+    expected = BUNDLE_HASH_PATH.read_text(encoding="utf-8").strip()
+    actual = _compute_bundle_sha256()
+    return hmac.compare_digest(expected, actual)
+
+
 def load_bundle() -> dict[str, Any]:
-    """Load persisted model bundle, training first if not yet created."""
-    if not BUNDLE_PATH.exists():
+    """Load persisted model bundle after verifying SHA-256 integrity."""
+    if not BUNDLE_PATH.exists() or not BUNDLE_HASH_PATH.exists():
         return train_and_save_models(force=True)
+    if not _verify_bundle_hash():
+        raise ValueError("Model bundle checksum mismatch; refusing unsafe deserialization.")
     return joblib.load(BUNDLE_PATH)
 
 
@@ -522,7 +546,15 @@ def predict_flow(bundle: dict[str, Any], flow_features: dict[str, float]) -> dic
 def predict_batch(bundle: dict[str, Any], df: pd.DataFrame) -> list[dict[str, Any]]:
     """Vectorized batch inference for uploaded CSV flows."""
     cols = bundle["feature_columns"]
-    clean_df = pd.DataFrame({col: pd.to_numeric(df.get(col, 0.0), errors="coerce").fillna(0.0) for col in cols})
+    clean_df = pd.DataFrame(
+        {
+            col: pd.to_numeric(
+                df[col] if col in df.columns else pd.Series(0.0, index=df.index),
+                errors="coerce",
+            ).fillna(0.0)
+            for col in cols
+        }
+    )
     scaled = bundle["scaler"].transform(clean_df)
     classes = bundle["classes"]
 

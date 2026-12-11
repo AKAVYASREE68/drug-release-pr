@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections import Counter, deque
+import ipaddress
+import math
 import random
 import threading
 import time
-from collections import Counter, deque
 from typing import Any
 
 from ml_engine import calculate_shannon_entropy, predict_batch, predict_flow
@@ -146,13 +148,30 @@ TRAFFIC_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
+def _finite_float(val: Any, default: float) -> float:
+    if val is None or val == "":
+        return default
+    num = float(val)
+    if not math.isfinite(num):
+        raise ValueError("Numeric field must be finite")
+    return num
+
+
+def _valid_ip(raw: Any, default: str) -> str:
+    txt = str(raw or "").strip() or default
+    try:
+        return str(ipaddress.ip_address(txt))
+    except ValueError:
+        return default
+
+
 def normalize_flow_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Coerce incoming flow metadata and derive missing rate/entropy fields cleanly."""
     data = dict(payload)
-    duration_ms = max(float(data.get("duration_ms", 1000.0)), 1.0)
-    packet_count = max(float(data.get("packet_count", 20.0)), 1.0)
-    mean_packet_size = float(data.get("mean_packet_size", 0.0))
-    byte_count = float(data.get("byte_count", 0.0))
+    duration_ms = max(_finite_float(data.get("duration_ms"), 1000.0), 1.0)
+    packet_count = max(_finite_float(data.get("packet_count"), 20.0), 1.0)
+    mean_packet_size = _finite_float(data.get("mean_packet_size"), 0.0)
+    byte_count = _finite_float(data.get("byte_count"), 0.0)
 
     if byte_count <= 0 and mean_packet_size > 0:
         byte_count = packet_count * mean_packet_size
@@ -160,22 +179,24 @@ def normalize_flow_payload(payload: dict[str, Any]) -> dict[str, Any]:
         mean_packet_size = byte_count / packet_count
 
     duration_sec = duration_ms / 1000.0
-    packets_per_sec = float(data.get("packets_per_sec") or (packet_count / duration_sec))
-    bytes_per_sec = float(data.get("bytes_per_sec") or (byte_count / duration_sec))
+    pps_raw = data.get("packets_per_sec")
+    bps_raw = data.get("bytes_per_sec")
+    packets_per_sec = _finite_float(pps_raw, packet_count / duration_sec) if pps_raw not in (None, "", 0, "0") else (packet_count / duration_sec)
+    bytes_per_sec = _finite_float(bps_raw, byte_count / duration_sec) if bps_raw not in (None, "", 0, "0") else (byte_count / duration_sec)
 
-    sni = str(data.get("sni", "") or "").strip()
-    sni_entropy = float(data.get("sni_entropy", 0.0))
+    sni = str(data.get("sni", "") or "").strip()[:255]
+    sni_entropy = _finite_float(data.get("sni_entropy"), 0.0)
     if sni and sni_entropy <= 0.0:
         sni_entropy = calculate_shannon_entropy(sni)
 
-    ja3_hash = str(data.get("ja3_hash", "") or "").strip().lower()
-    ja3_risk_score = float(data.get("ja3_risk_score", 0.1))
+    ja3_hash = str(data.get("ja3_hash", "") or "").strip().lower()[:64]
+    ja3_risk_score = _finite_float(data.get("ja3_risk_score"), 0.1)
     if ja3_hash in KNOWN_MALICIOUS_JA3:
         ja3_risk_score = max(ja3_risk_score, KNOWN_MALICIOUS_JA3[ja3_hash][1])
 
     return {
-        "src_ip": str(data.get("src_ip", "192.168.1.100")),
-        "dst_ip": str(data.get("dst_ip", "10.0.0.15")),
+        "src_ip": _valid_ip(data.get("src_ip"), "192.168.1.100"),
+        "dst_ip": _valid_ip(data.get("dst_ip"), "10.0.0.15"),
         "sni": sni,
         "ja3_hash": ja3_hash,
         "duration_ms": duration_ms,
@@ -184,18 +205,18 @@ def normalize_flow_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "packets_per_sec": round(packets_per_sec, 2),
         "bytes_per_sec": round(bytes_per_sec, 2),
         "mean_packet_size": round(mean_packet_size, 2),
-        "iat_std_ms": float(data.get("iat_std_ms", 25.0)),
-        "syn_flag_ratio": float(data.get("syn_flag_ratio", 0.1)),
-        "ack_flag_ratio": float(data.get("ack_flag_ratio", 0.8)),
-        "failed_auth_count": int(float(data.get("failed_auth_count", 0))),
-        "unique_dst_ports": int(float(data.get("unique_dst_ports", 1))),
-        "dst_port": int(float(data.get("dst_port", 443))),
-        "tls_version_num": float(data.get("tls_version_num", 1.3)),
-        "cipher_strength_bits": int(float(data.get("cipher_strength_bits", 256))),
+        "iat_std_ms": _finite_float(data.get("iat_std_ms"), 25.0),
+        "syn_flag_ratio": _finite_float(data.get("syn_flag_ratio"), 0.1),
+        "ack_flag_ratio": _finite_float(data.get("ack_flag_ratio"), 0.8),
+        "failed_auth_count": int(_finite_float(data.get("failed_auth_count"), 0)),
+        "unique_dst_ports": int(_finite_float(data.get("unique_dst_ports"), 1)),
+        "dst_port": int(_finite_float(data.get("dst_port"), 443)),
+        "tls_version_num": _finite_float(data.get("tls_version_num"), 1.3),
+        "cipher_strength_bits": int(_finite_float(data.get("cipher_strength_bits"), 256)),
         "sni_entropy": round(sni_entropy, 3),
-        "is_self_signed_cert": int(float(data.get("is_self_signed_cert", 0))),
+        "is_self_signed_cert": int(_finite_float(data.get("is_self_signed_cert"), 0)),
         "ja3_risk_score": round(min(max(ja3_risk_score, 0.0), 1.0), 3),
-        "upload_download_ratio": float(data.get("upload_download_ratio", 0.35)),
+        "upload_download_ratio": _finite_float(data.get("upload_download_ratio"), 0.35),
     }
 
 
@@ -342,6 +363,8 @@ def analyze_tls_metadata(flow: dict[str, Any]) -> dict[str, Any]:
 class HybridIPSManager:
     """Thread-safe Hybrid IDS/IPS orchestrator, blocklist state, and telemetry store."""
 
+    MAX_IP_ENTRIES = 5000
+
     def __init__(self, bundle: dict[str, Any]) -> None:
         self.bundle = bundle
         self._lock = threading.Lock()
@@ -435,6 +458,8 @@ class HybridIPSManager:
             ):
                 ips_action = "AUTO_BLOCK"
                 severity = "CRITICAL"
+                if len(self.blocklist) >= self.MAX_IP_ENTRIES and src_ip not in self.blocklist:
+                    self.blocklist.pop(next(iter(self.blocklist)))
                 self.blocklist[src_ip] = {
                     "ip": src_ip,
                     "reason": f"{final_label} ({', '.join(detection_sources) or 'AI Hybrid'})",
@@ -574,15 +599,18 @@ class HybridIPSManager:
         return self.inspect_flow(base)
 
     def block_ip_manual(self, ip: str, reason: str = "Manual Admin Block") -> dict[str, Any]:
+        clean_ip = str(ipaddress.ip_address(ip.strip()))
         with self._lock:
+            if len(self.blocklist) >= self.MAX_IP_ENTRIES and clean_ip not in self.blocklist:
+                self.blocklist.pop(next(iter(self.blocklist)))
             entry = {
-                "ip": ip,
-                "reason": reason,
+                "ip": clean_ip,
+                "reason": reason[:160],
                 "threat_score": 100.0,
                 "blocked_at": time.strftime("%H:%M:%S"),
-                "hits": self.blocklist.get(ip, {}).get("hits", 0) + 1,
+                "hits": self.blocklist.get(clean_ip, {}).get("hits", 0) + 1,
             }
-            self.blocklist[ip] = entry
+            self.blocklist[clean_ip] = entry
             return entry
 
     def unblock_ip(self, ip: str) -> bool:

@@ -253,6 +253,6 @@ def discover_endpoints(root: Path) -> list[dict[str, str]]:
 
 def _infer_auth(lines: list[str], line_no: int) -> tuple[str, str]:
     window = "\n".join(lines[max(0, line_no - 4) : min(len(lines), line_no + 6)]).lower()
-    if any(tok in window for tok in ("login_required", "jwt_required", "depends(get_current_user", "verify_token")):
-        return "Yes", "Authenticated User"
-    return "No (Unauthenticated)", "None (Publicly exposed)"
+    if any(tok in window for tok in ("require_auth", "login_required", "jwt_required", "depends(get_current_user", "verify_token")):
+        return "Yes (Session+CSRF / Bearer)", "Authenticated Operator/Admin"
+    return "No (Public)", "Public"

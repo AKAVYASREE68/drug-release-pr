@@ -1,0 +1,20 @@
+{
+  "name": "ai-hybrid-ids-ips-mobile-appium-e2e",
+  "version": "1.0.0",
+  "description": "Separate Node.js WebdriverIO + Appium mobile E2E test suite (300 cases) with Excel reporting",
+  "scripts": {
+    "test:mobile": "wdio run ./wdio.conf.js",
+    "appium:install-driver": "npx appium driver install uiautomator2"
+  },
+  "dependencies": {
+    "@wdio/appium-service": "^9.2.0",
+    "@wdio/cli": "^9.2.0",
+    "@wdio/local-runner": "^9.2.0",
+    "@wdio/mocha-framework": "^9.2.0",
+    "@wdio/spec-reporter": "^9.2.0",
+    "appium": "^2.11.5",
+    "chai": "^4.5.0",
+    "exceljs": "^4.4.0",
+    "webdriverio": "^9.2.0"
+  }
+}

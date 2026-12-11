@@ -147,6 +147,11 @@ def run_virtual_user(
 
     samples: list[RequestSample] = []
     try:
+        import re as _re
+        home_resp = session.get(base_url + "/", timeout=10)
+        m = _re.search(r'<meta name="csrf-token" content="([^"]*)"', home_resp.text)
+        if m:
+            session.headers.update({"X-CSRF-Token": m.group(1)})
         while time.perf_counter() < stop_at:
             roll = rng.random()
             if roll < 0.25:
