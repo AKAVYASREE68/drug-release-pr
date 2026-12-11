@@ -22,8 +22,11 @@ def create_android_driver(cfg: AndroidAppiumConfig):
     if cfg.app_path:
         options.app = cfg.app_path
     else:
-        options.app_package = cfg.app_package
-        options.app_activity = cfg.app_activity
+        options.browser_name = "Chrome"
+        options.set_capability(
+            "appium:chromeOptions",
+            {"args": ["--no-first-run", "--disable-fre", "--disable-popup-blocking"]},
+        )
 
     driver = webdriver.Remote(cfg.appium_server_url, options=options)
     driver.implicitly_wait(5)

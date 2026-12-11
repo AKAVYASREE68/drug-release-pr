@@ -22,6 +22,13 @@ if [ "$STATUS" = "200" ]; then
 else
   echo "GitHub Pages not live yet (HTTP $STATUS); serving dist/ for emulator at http://10.0.2.2:8080/"
   nohup python -m http.server 8080 --directory dist > static_srv.log 2>&1 &
+  for i in $(seq 1 10); do
+    if curl -s http://127.0.0.1:8080/ | grep -q "AI-Based Hybrid IDS/IPS"; then
+      echo "Local dist server ready on port 8080."
+      break
+    fi
+    sleep 1
+  done
   export TARGET_WEB_URL="http://10.0.2.2:8080/"
 fi
 

@@ -29,10 +29,18 @@ class BaseMobilePage:
 
     def click(self, locator: tuple[str, str]) -> None:
         el = self.wait.until(EC.element_to_be_clickable(locator))
+        try:
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
+        except Exception:
+            pass
         el.click()
 
     def fill(self, locator: tuple[str, str], value: str) -> None:
         el = self.wait_visible(locator)
+        try:
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", el)
+        except Exception:
+            pass
         el.clear()
         el.send_keys(value)
 

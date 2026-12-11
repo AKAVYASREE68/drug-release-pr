@@ -66,7 +66,9 @@ class DashboardPage(BasePage):
         cards = self.driver.find_elements(By.CSS_SELECTOR, "#blocklist-container .block-card")
         for card in cards:
             if ip in card.text:
-                card.find_element(By.TAG_NAME, "button").click()
+                btn = card.find_element(By.TAG_NAME, "button")
+                self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", btn)
+                btn.click()
                 return
         raise AssertionError(f"Blocklist card for IP '{ip}' not found.")
 

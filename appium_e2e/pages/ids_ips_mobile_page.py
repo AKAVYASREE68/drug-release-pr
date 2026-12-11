@@ -26,21 +26,25 @@ class IdsIpsMobilePage(BaseMobilePage):
     CHROME_NEGATIVE_BTN = (AppiumBy.ID, "com.android.chrome:id/negative_button")
 
     def open_target(self, target_url: str) -> None:
-        """Open target URL if running in Chrome/hybrid mode and switch to WebView."""
-        for btn in (self.CHROME_TERMS_BTN, self.CHROME_NEGATIVE_BTN):
-            try:
-                els = self.driver.find_elements(*btn)
-                if els:
-                    els[0].click()
-            except Exception:
-                pass
+        """Open target URL in Android Chrome or switch to WebView in native hybrid APK."""
+        try:
+            ctx = self.driver.current_context
+        except Exception:
+            ctx = "CHROMIUM"
+
+        if ctx == "NATIVE_APP":
+            for btn in (self.CHROME_TERMS_BTN, self.CHROME_NEGATIVE_BTN):
+                try:
+                    els = self.driver.find_elements(*btn)
+                    if els:
+                        els[0].click()
+                except Exception:
+                    pass
+            self.switch_to_webview_if_present()
 
         if target_url and target_url.startswith("http"):
-            try:
-                self.driver.get(target_url)
-            except Exception:
-                pass
-        self.switch_to_webview_if_present()
+            self.driver.get(target_url)
+        self.wait_visible(self.HEADING)
 
     def select_preset(self, preset_key: str) -> None:
         self.click((By.CSS_SELECTOR, f"[data-preset='{preset_key}']"))
