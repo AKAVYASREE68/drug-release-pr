@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Hybrid IDS/IPS &amp; Encrypted Traffic Monitor</title>
+  <link rel="stylesheet" href="static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">IDS/IPS</div>
+      <div>
+        <h1>AI-Based Hybrid IDS/IPS</h1>
+        <p class="subtitle">Multi-Model ML + Signature Engine + Encrypted TLS Metadata Analytics</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="stream-status" class="pill pill-ok">IPS ACTIVE</span>
+      <button id="btn-stream" class="btn btn-primary" type="button">Start Live Stream</button>
+      <button id="btn-burst" class="btn btn-secondary" type="button">Simulate 5 Flows</button>
+      <button id="btn-retrain" class="btn btn-ghost" type="button">Retrain Models</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Metrics Row -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Hybrid Accuracy</span>
+        <strong id="kpi-accuracy" class="kpi-value">{{ metrics.hybrid.accuracy }}%</strong>
+        <span class="kpi-sub">Evaluated on {{ metrics.dataset.test_samples }} test flows</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Precision / Recall / F1</span>
+        <strong id="kpi-prf" class="kpi-value">{{ metrics.hybrid.precision }}% / {{ metrics.hybrid.recall }}% / {{ metrics.hybrid.f1 }}%</strong>
+        <span class="kpi-sub">Weighted multi-class score</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Inference Latency</span>
+        <strong id="kpi-latency" class="kpi-value">{{ metrics.hybrid.latency_ms }} ms</strong>
+        <span class="kpi-sub">Throughput: <span id="kpi-throughput">{{ metrics.hybrid.packets_per_sec }}</span> pkt/s</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Live Flows / Threats</span>
+        <strong id="kpi-flows" class="kpi-value">{{ snapshot.counters.total_inspected }} / {{ snapshot.counters.threats_detected }}</strong>
+        <span class="kpi-sub">Blocked IPs: <span id="kpi-blocked">{{ snapshot.blocklist|length }}</span> | TLS Alerts: <span id="kpi-tls">{{ snapshot.counters.tls_anomalies }}</span></span>
+      </div>
+    </section>
+
+    <!-- Interactive Packet/Flow Inspector + Verdict -->
+    <section class="grid-2">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Live Flow &amp; Encrypted TLS Inspector</h2>
+          <div class="preset-row">
+            <button class="chip" type="button" data-preset="normal_https">Normal HTTPS</button>
+            <button class="chip chip-danger" type="button" data-preset="ddos_flood">DDoS Flood</button>
+            <button class="chip chip-warn" type="button" data-preset="brute_force">Brute Force</button>
+            <button class="chip chip-warn" type="button" data-preset="port_scan">Port Scan</button>
+            <button class="chip chip-purple" type="button" data-preset="encrypted_c2">Encrypted C2</button>
+          </div>
+        </div>
+
+        <form id="flow-form" class="form-grid">
+          <label>Source IP
+            <input name="src_ip" type="text" value="192.168.10.24" required />
+          </label>
+          <label>Destination Port
+            <input name="dst_port" type="number" value="443" min="1" max="65535" required />
+          </label>
+          <label>Duration (ms)
+            <input name="duration_ms" type="number" step="any" value="1350" min="1" required />
+          </label>
+          <label>Packet Count
+            <input name="packet_count" type="number" value="26" min="1" required />
+          </label>
+          <label>Mean Packet Size (B)
+            <input name="mean_packet_size" type="number" step="any" value="680" min="20" required />
+          </label>
+          <label>SYN Flag Ratio (0-1)
+            <input name="syn_flag_ratio" type="number" step="0.01" value="0.08" min="0" max="1" required />
+          </label>
+          <label>Failed Auth Count
+            <input name="failed_auth_count" type="number" value="0" min="0" required />
+          </label>
+          <label>Unique Dst Ports
+            <input name="unique_dst_ports" type="number" value="1" min="1" required />
+          </label>
+          <label>TLS Version
+            <select name="tls_version_num">
+              <option value="1.3" selected>TLS 1.3</option>
+              <option value="1.2">TLS 1.2</option>
+              <option value="1.1">TLS 1.1 (Deprecated)</option>
+              <option value="1.0">TLS 1.0 (Deprecated)</option>
+              <option value="0.0">Non-TLS / Plaintext</option>
+            </select>
+          </label>
+          <label>SNI Hostname
+            <input name="sni" type="text" value="api.enterprise-portal.com" />
+          </label>
+          <label>JA3 Risk Score (0-1)
+            <input name="ja3_risk_score" type="number" step="0.01" value="0.05" min="0" max="1" required />
+          </label>
+          <label>Self-Signed Cert
+            <select name="is_self_signed_cert">
+              <option value="0" selected>No (Trusted CA)</option>
+              <option value="1">Yes (Untrusted)</option>
+            </select>
+          </label>
+          <input name="upload_download_ratio" type="hidden" value="0.28" />
+          <input name="iat_std_ms" type="hidden" value="38" />
+          <input name="ack_flag_ratio" type="hidden" value="0.88" />
+          <input name="cipher_strength_bits" type="hidden" value="256" />
+          <input name="ja3_hash" type="hidden" value="" />
+          <input name="sni_entropy" type="hidden" value="0" />
+
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Analyze Flow</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Hybrid Detection Verdict</h2>
+          <span id="verdict-action" class="pill pill-ok">READY</span>
+        </div>
+        <div id="verdict-box" class="verdict-box">
+          <div class="verdict-top">
+            <div>
+              <div class="verdict-label-title">Classification</div>
+              <div id="verdict-label" class="verdict-label">Normal</div>
+            </div>
+            <div class="score-ring">
+              <span id="verdict-score">0%</span>
+              <small>Threat</small>
+            </div>
+          </div>
+
+          <div class="sub-grid">
+            <div class="mini-panel">
+              <h3>ML Model Votes</h3>
+              <ul id="model-votes-list" class="clean-list"></ul>
+            </div>
+            <div class="mini-panel">
+              <h3>TLS Metadata Analysis</h3>
+              <ul id="tls-findings-list" class="clean-list"></ul>
+            </div>
+          </div>
+
+          <div class="mini-panel">
+            <h3>Matched Signatures</h3>
+            <div id="signature-hits" class="sig-container">No signatures evaluated yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model Comparison & Feature Importance Charts -->
+    <section class="grid-2">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>ML Model Benchmark Comparison</h2>
+          <span class="muted">Train: {{ metrics.dataset.train_samples }} | Test: {{ metrics.dataset.test_samples }}</span>
+        </div>
+        <canvas id="chart-models" height="220"></canvas>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Accuracy</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1</th>
+              </tr>
+            </thead>
+            <tbody id="model-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Top Feature Importance &amp; Live Attack Mix</h2>
+          <span class="muted">AE Threshold MSE: {{ metrics.ae_threshold }}</span>
+        </div>
+        <canvas id="chart-features" height="205"></canvas>
+        <div class="dist-bar-wrap">
+          <h3>Live Traffic Distribution</h3>
+          <div id="attack-dist-bars" class="dist-bars"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Threat Feed & IPS Blocklist -->
+    <section class="grid-2-wide">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Real-Time Traffic &amp; Threat Event Feed</h2>
+          <span class="muted">Click any row to inspect full ML &amp; TLS breakdown</span>
+        </div>
+        <div class="table-wrap scroll-table">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Source IP</th>
+                <th>Port</th>
+                <th>TLS/Proto</th>
+                <th>Verdict</th>
+                <th>Score</th>
+                <th>IPS Action</th>
+              </tr>
+            </thead>
+            <tbody id="events-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>IPS Automated Blocklist</h2>
+          <span id="blocklist-count" class="pill pill-danger">{{ snapshot.blocklist|length }} Blocked</span>
+        </div>
+        <form id="manual-block-form" class="inline-form">
+          <input id="manual-ip-input" type="text" placeholder="IP to block (e.g. 203.0.113.50)" required />
+          <button class="btn btn-danger" type="submit">Block IP</button>
+        </form>
+        <div id="blocklist-container" class="blocklist-items"></div>
+      </div>
+    </section>
+
+    <!-- CSV Batch Upload -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Batch CSV Flow Inspection</h2>
+        <div class="topbar-actions">
+          <a id="btn-sample-csv" class="btn btn-ghost" href="/api/sample-csv">Download Sample CSV</a>
+          <button id="btn-export-csv" class="btn btn-secondary" type="button" disabled>Export Flagged CSV</button>
+        </div>
+      </div>
+      <form id="csv-upload-form" class="inline-form">
+        <input id="csv-file-input" type="file" accept=".csv" required />
+        <button class="btn btn-primary" type="submit">Run Batch Detection</button>
+      </form>
+      <div id="csv-summary" class="csv-summary"></div>
+      <div class="table-wrap scroll-table" id="csv-table-wrap" style="display:none;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Source IP</th>
+              <th>Port</th>
+              <th>Protocol</th>
+              <th>Predicted Class</th>
+              <th>Confidence</th>
+              <th>AE Anomaly</th>
+              <th>Sigs</th>
+              <th>TLS Risk</th>
+              <th>IPS Action</th>
+            </tr>
+          </thead>
+          <tbody id="csv-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    window.__INITIAL_METRICS__ = {{ metrics | tojson }};
+    window.__INITIAL_SNAPSHOT__ = {{ snapshot | tojson }};
+    window.__PRESETS__ = {{ presets | tojson }};
+  </script>
+  <script src="static/app.js"></script>
+</body>
+</html>

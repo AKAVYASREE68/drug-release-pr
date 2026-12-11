@@ -1,0 +1,103 @@
+name: Android Appium E2E
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  android-appium-e2e:
+    name: Run Android Emulator & Appium E2E Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 20 (for Appium)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Appium & UiAutomator2 Driver
+        run: |
+          npm install -g appium
+          appium driver install uiautomator2
+          pip install --upgrade pip
+          pip install -r appium_e2e/requirements.txt
+          pip install -r requirements.txt
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start Android Emulator, Install APK & Execute Appium E2E Tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb wait-for-device
+            if [ -n "${{ vars.ANDROID_APP_PATH }}" ] && [ -f "${{ vars.ANDROID_APP_PATH }}" ]; then
+              echo "Installing APK: ${{ vars.ANDROID_APP_PATH }}"
+              adb install -r "${{ vars.ANDROID_APP_PATH }}"
+            else
+              echo "No custom APK configured; testing mobile WebView/Chrome against live GitHub Pages URL."
+            fi
+
+            nohup appium --relaxed-security --port 4723 > appium_server.log 2>&1 &
+            for i in $(seq 1 20); do
+              if curl -s http://127.0.0.1:4723/status | grep -q "ready"; then
+                echo "Appium server is ready."
+                break
+              fi
+              sleep 2
+            done
+
+            export ANDROID_DEVICE_NAME="emulator-5554"
+            export ANDROID_PLATFORM_VERSION="14"
+            export ANDROID_APP_PATH="${{ vars.ANDROID_APP_PATH }}"
+            python appium_e2e/run_appium_e2e.py
+
+      - name: Preserve Appium server log in Test Results/Logs
+        if: always()
+        run: |
+          mkdir -p "Test Results/Logs"
+          if [ -f appium_server.log ]; then cp appium_server.log "Test Results/Logs/appium_server.log"; fi
+
+      - name: Upload Test Results Artifacts (Excel, HTML, Screenshots, Logs, Summary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-e2e-reports
+          path: |
+            Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/HTML/execution-report.html
+            Test Results/Screenshots/
+            Test Results/Logs/
+            Test Results/Summary/summary.md
+          retention-days: 30

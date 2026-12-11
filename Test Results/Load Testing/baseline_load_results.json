@@ -1,0 +1,86 @@
+{
+  "config": {
+    "virtual_users": 100,
+    "duration_sec": 60.3,
+    "target_url": "http://127.0.0.1:61432",
+    "executed_at": "2026-12-11 10:34:15"
+  },
+  "summary": {
+    "total_requests": 9249,
+    "successful_requests": 9249,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "requests_per_sec": 153.39,
+    "min_ms": 8.0,
+    "avg_ms": 447.22,
+    "p50_ms": 438.17,
+    "p95_ms": 612.37,
+    "p99_ms": 687.8,
+    "max_ms": 850.51
+  },
+  "status_codes": {
+    "200": 9249
+  },
+  "endpoints": [
+    {
+      "endpoint": "GET /",
+      "requests": 2383,
+      "rps": 39.52,
+      "errors": 0,
+      "min_ms": 50.41,
+      "avg_ms": 431.61,
+      "p50_ms": 429.02,
+      "p95_ms": 561.39,
+      "p99_ms": 613.89,
+      "max_ms": 692.44
+    },
+    {
+      "endpoint": "GET /api/dashboard",
+      "requests": 2288,
+      "rps": 37.94,
+      "errors": 0,
+      "min_ms": 8.0,
+      "avg_ms": 426.4,
+      "p50_ms": 423.92,
+      "p95_ms": 545.67,
+      "p99_ms": 614.78,
+      "max_ms": 674.22
+    },
+    {
+      "endpoint": "GET /api/metrics",
+      "requests": 2780,
+      "rps": 46.1,
+      "errors": 0,
+      "min_ms": 14.84,
+      "avg_ms": 408.55,
+      "p50_ms": 405.57,
+      "p95_ms": 531.32,
+      "p99_ms": 589.78,
+      "max_ms": 666.22
+    },
+    {
+      "endpoint": "POST /api/analyze",
+      "requests": 1069,
+      "rps": 17.73,
+      "errors": 0,
+      "min_ms": 98.45,
+      "avg_ms": 554.43,
+      "p50_ms": 549.69,
+      "p95_ms": 690.5,
+      "p99_ms": 763.85,
+      "max_ms": 832.3
+    },
+    {
+      "endpoint": "POST /api/simulate",
+      "requests": 729,
+      "rps": 12.09,
+      "errors": 0,
+      "min_ms": 190.07,
+      "avg_ms": 553.86,
+      "p50_ms": 549.11,
+      "p95_ms": 684.27,
+      "p99_ms": 756.73,
+      "max_ms": 850.51
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+name: Deploy Test Reports to GitHub Pages
+
+on:
+  workflow_run:
+    workflows: ["Android Appium E2E"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-reports"
+  cancel-in-progress: false
+
+jobs:
+  publish-reports:
+    name: Assemble & Deploy Reports to GitHub Pages
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install app dependencies & build static web app (dist/)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python scripts/build_pages.py
+
+      - name: Download Android Appium Test Results artifact
+        if: github.event_name == 'workflow_run'
+        uses: dawidd6/action-download-artifact@v6
+        continue-on-error: true
+        with:
+          workflow: android-e2e.yml
+          run_id: ${{ github.event.workflow_run.id }}
+          name: android-e2e-reports
+          path: "Test Results"
+
+      - name: Restore previous reports history from cache
+        uses: actions/cache@v4
+        with:
+          path: cached_history
+          key: pages-reports-history-${{ github.run_id }}
+          restore-keys: |
+            pages-reports-history-
+
+      - name: Assemble reports/latest and reports/history/build-NNN
+        run: |
+          BUILD_NUM="${{ github.event.workflow_run.run_number || github.run_number }}"
+          python scripts/publish_pages_reports.py \
+            --test-results "Test Results" \
+            --app-dist "dist" \
+            --history-dir "cached_history" \
+            --output "gh_pages_site" \
+            --build-number "$BUILD_NUM"
+          mkdir -p cached_history
+          cp -r gh_pages_site/reports/history/* cached_history/ || true
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: gh_pages_site
+
+      - name: Deploy Reports to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Publish Live Report URL to Job Summary
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO="${{ github.event.repository.name }}"
+          LIVE_REPORT="https://${OWNER}.github.io/${REPO}/reports/latest/execution-report.html"
+          {
+            echo "## Live GitHub Pages Test Report"
+            echo ""
+            echo "Live Report URL:"
+            echo "$LIVE_REPORT"
+            echo ""
+            echo "History Archive:"
+            echo "https://${OWNER}.github.io/${REPO}/reports/index.html"
+          } >> "$GITHUB_STEP_SUMMARY"

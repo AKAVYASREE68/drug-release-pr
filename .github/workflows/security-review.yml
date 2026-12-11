@@ -1,0 +1,113 @@
+name: Comprehensive Backend Security Review
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Optional live API base URL for non-destructive DAST (e.g. https://staging.example.com)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  security-assessment:
+    name: Auto-Detect Stack, SAST, Dependency Scan, DAST & Report Generation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Detect backend technology stack
+        id: detect
+        run: |
+          STACK=$(python -c "import sys; sys.path.insert(0, 'security_scanner'); from pathlib import Path; from discover import detect_backend_stack; s = detect_backend_stack(Path('.')); print(f\"{s['language']}|{s['framework']}\")")
+          echo "stack=$STACK" >> "$GITHUB_OUTPUT"
+          echo "Detected Backend Stack: $STACK"
+
+      - name: Install Python dependencies (if Python backend)
+        if: startsWith(steps.detect.outputs.stack, 'Python')
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install pip-audit semgrep
+
+      - name: Install Node dependencies (if Node backend)
+        if: startsWith(steps.detect.outputs.stack, 'JavaScript')
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
+
+      - name: Create report output directory
+        run: mkdir -p "Vulnerability Test Results"
+
+      - name: Run Semgrep SAST Scan
+        continue-on-error: true
+        run: |
+          if command -v semgrep >/dev/null 2>&1; then
+            semgrep scan --config auto --json --output "Vulnerability Test Results/semgrep-results.json" . || true
+          else
+            pip install semgrep && semgrep scan --config auto --json --output "Vulnerability Test Results/semgrep-results.json" . || true
+          fi
+
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_SUMMARY: "false"
+
+      - name: Run Trivy Filesystem & Dependency Vulnerability Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          format: "json"
+          output: "Vulnerability Test Results/trivy-results.json"
+          severity: "CRITICAL,HIGH,MEDIUM,LOW"
+
+      - name: Run Python pip-audit / Node npm audit
+        continue-on-error: true
+        run: |
+          if [ -f requirements.txt ] && command -v pip-audit >/dev/null 2>&1; then
+            pip-audit -r requirements.txt -f json -o "Vulnerability Test Results/pip-audit-results.json" || true
+          fi
+          if [ -f package.json ] && command -v npm >/dev/null 2>&1; then
+            npm audit --json > "Vulnerability Test Results/npm-audit-results.json" || true
+          fi
+
+      - name: Run Dependency Review (Pull Requests)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+
+      - name: Run Framework-Agnostic SAST, Non-Destructive DAST & Generate Reports (Fail on Critical)
+        id: report
+        run: |
+          EXTRA_ARGS=""
+          if [ -n "${{ github.event.inputs.target_url }}" ]; then
+            EXTRA_ARGS="--target-url ${{ github.event.inputs.target_url }}"
+          fi
+          python security_scanner/generate_reports.py --root . --fail-on-critical $EXTRA_ARGS
+
+      - name: Upload Security Assessment Reports as Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-assessment-reports
+          path: "Vulnerability Test Results/"
+          retention-days: 30
