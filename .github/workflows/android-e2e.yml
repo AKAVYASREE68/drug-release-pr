@@ -43,55 +43,27 @@ jobs:
           pip install -r appium_e2e/requirements.txt
           pip install -r requirements.txt
           python scripts/build_pages.py
+          chmod +x scripts/run_ci_appium.sh
 
       - name: Enable KVM for Android Emulator
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
 
       - name: Start Android Emulator, Install APK & Execute Appium E2E Tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_APP_PATH: ${{ vars.ANDROID_APP_PATH }}
+          ANDROID_PLATFORM_VERSION: "13"
         with:
-          api-level: 34
+          api-level: 33
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            adb wait-for-device
-            if [ -n "${{ vars.ANDROID_APP_PATH }}" ] && [ -f "${{ vars.ANDROID_APP_PATH }}" ]; then
-              echo "Installing APK: ${{ vars.ANDROID_APP_PATH }}"
-              adb install -r "${{ vars.ANDROID_APP_PATH }}"
-            else
-              echo "No custom APK configured; testing mobile Chrome against live/static web app."
-            fi
-
-            OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-            REPO="${{ github.event.repository.name }}"
-            PAGES_URL="https://${OWNER}.github.io/${REPO}/"
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_URL" || echo "000")
-            if [ "$STATUS" = "200" ]; then
-              export TARGET_WEB_URL="$PAGES_URL"
-            else
-              echo "GitHub Pages not live yet ($STATUS); serving dist/ for emulator at http://10.0.2.2:8080/"
-              nohup python -m http.server 8080 --directory dist > static_srv.log 2>&1 &
-              export TARGET_WEB_URL="http://10.0.2.2:8080/"
-            fi
-
-            nohup appium --relaxed-security --allow-insecure chromedriver_autodownload --port 4723 > appium_server.log 2>&1 &
-            for i in $(seq 1 25); do
-              if curl -s http://127.0.0.1:4723/status | grep -q "ready"; then
-                echo "Appium server is ready."
-                break
-              fi
-              sleep 2
-            done
-
-            export ANDROID_DEVICE_NAME="emulator-5554"
-            export ANDROID_PLATFORM_VERSION="14"
-            export ANDROID_APP_PATH="${{ vars.ANDROID_APP_PATH }}"
-            python appium_e2e/run_appium_e2e.py
+          script: bash scripts/run_ci_appium.sh
 
       - name: Preserve Appium server log in Test Results/Logs
         if: always()
